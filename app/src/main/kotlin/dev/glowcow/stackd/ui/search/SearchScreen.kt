@@ -60,10 +60,10 @@ import kotlinx.coroutines.flow.stateIn
 class SearchViewModel(repo: CardRepository) : ViewModel() {
     val query = MutableStateFlow("")
 
-    val results: StateFlow<List<Card>> = combine(repo.cards, query) { all, q ->
-        val needle = q.trim()
-        val hits = if (needle.isEmpty()) all else all.filter { c ->
-            listOfNotNull(c.name, c.subtitle, c.note, c.barcodeValue, c.barcodeAltText).any { it.contains(needle, ignoreCase = true) }
+    val results: StateFlow<List<Card>> = combine(repo.cards, query) { all, asked ->
+        val needle = asked.trim()
+        val hits = if (needle.isEmpty()) all else all.filter { card ->
+            listOfNotNull(card.name, card.subtitle, card.note, card.barcodeValue, card.barcodeAltText).any { it.contains(needle, ignoreCase = true) }
         }
         StackOrder.sort(hits)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -75,7 +75,7 @@ fun SearchScreen(
     onTab: (TopTab) -> Unit,
     vm: SearchViewModel = viewModel { SearchViewModel((this[APPLICATION_KEY] as StackdApp).container.cards) },
 ) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
@@ -91,20 +91,20 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(CircleShape)
-                    .background(c.group)
+                    .background(colors.group)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(StackdIcons.Search, null, tint = c.muted, modifier = Modifier.size(22.dp))
+                Icon(StackdIcons.Search, null, tint = colors.muted, modifier = Modifier.size(22.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = c.muted)
+                    if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = colors.muted)
                     BasicTextField(
                         value = query,
                         onValueChange = { vm.query.value = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 15.sp),
-                        cursorBrush = SolidColor(c.accent),
+                        textStyle = TextStyle(color = colors.text, fontFamily = AppFont, fontSize = 15.sp),
+                        cursorBrush = SolidColor(colors.accent),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
@@ -114,7 +114,7 @@ fun SearchScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = bottom)) {
             items(results, key = { it.id }) { card -> CardRow(card) { onOpen(card.id) } }
             if (results.isEmpty() && query.isNotBlank()) {
-                item { Text(stringResource(R.string.search_empty), color = c.muted, modifier = Modifier.padding(16.dp)) }
+                item { Text(stringResource(R.string.search_empty), color = colors.muted, modifier = Modifier.padding(16.dp)) }
             }
         }
     }
@@ -123,18 +123,18 @@ fun SearchScreen(
 /** List row from mockup A. */
 @Composable
 private fun CardRow(card: Card, onClick: () -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     Column(Modifier.clickable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CardAvatar(card)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(card.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    cardMeta(card)?.let { Text("· $it", color = c.muted, maxLines = 1) }
+                    Text(card.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    cardMeta(card)?.let { Text("· $it", color = colors.muted, maxLines = 1) }
                 }
-                Text(listOfNotNull(card.subtitle, kindLabel(card)).joinToString(" · "), color = c.muted, fontSize = 14.sp, maxLines = 1)
+                Text(listOfNotNull(card.subtitle, kindLabel(card)).joinToString(" · "), color = colors.muted, fontSize = 14.sp, maxLines = 1)
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
     }
 }

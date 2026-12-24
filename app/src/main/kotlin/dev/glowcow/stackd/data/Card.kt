@@ -29,6 +29,8 @@ data class Card(
     val barcodeFormat: BarcodeFormat? = null,
     /** Human-readable text under the barcode when it differs from the value. */
     val barcodeAltText: String? = null,
+    /** The character set the issuer's scanners expect in the barcode; null for UTF-8. */
+    val barcodeEncoding: String? = null,
     val bgColor: Int,
     val fgColor: Int,
     val labelColor: Int? = null,
@@ -62,8 +64,8 @@ data class Card(
     /** `•••• 4821` style tail of the card number. */
     val maskedNumber: String?
         get() {
-            val v = (barcodeAltText ?: barcodeValue)?.filter { it.isLetterOrDigit() } ?: return null
-            return if (v.length <= 4) v else "•••• ${v.takeLast(4)}"
+            val shown = (barcodeAltText ?: barcodeValue)?.filter { it.isLetterOrDigit() } ?: return null
+            return if (shown.length <= 4) shown else "•••• ${shown.takeLast(4)}"
         }
 
     val initials: String

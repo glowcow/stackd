@@ -37,7 +37,8 @@ class StackdApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.scope.launch {
-            if (container.settings.firstRun("pass_update_info")) container.importer.backfill()
+            runCatching { container.cards.tidy() }
+            if (container.settings.firstRun("pass_details")) container.importer.backfill()
         }
         container.scope.launch {
             container.settings.settings.map { it.autoUpdate to it.updateHours }.distinctUntilChanged()

@@ -38,7 +38,7 @@ enum class BarcodeFormat(val label: String, val is2d: Boolean) {
         fun hasValidGtinCheckDigit(value: String): Boolean {
             if (value.isEmpty() || !value.all { it.isDigit() }) return false
             val body = value.dropLast(1).reversed()
-            val sum = body.mapIndexed { i, c -> (c - '0') * if (i % 2 == 0) 3 else 1 }.sum()
+            val sum = body.mapIndexed { i, digit -> (digit - '0') * if (i % 2 == 0) 3 else 1 }.sum()
             return (10 - sum % 10) % 10 == value.last() - '0'
         }
     }

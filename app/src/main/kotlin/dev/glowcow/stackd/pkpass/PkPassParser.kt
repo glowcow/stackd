@@ -41,47 +41,60 @@ class PkPassParser(
         allowComments = true
     }
 
-    fun parse(input: InputStream): List<ParsedPass> {
+    fun parse(input: InputStream): List<ParsedPass> = passes(input).map { it() }.toList()
+
+    /** The passes of an archive in its order, each read only when asked for: a bundle is never held unpacked. */
+    fun passes(input: InputStream): Sequence<() -> ParsedPass> {
         val raw = input.readLimited(MAX_ARCHIVE_BYTES)
-        val entries = unzip(raw)
-        if ("pass.json" in entries) return listOf(parseSingle(raw, entries))
-        val nested = entries.filterKeys { it.endsWith(".pkpass", ignoreCase = true) }
+        val names = ArrayList<String>()
+        walk(raw) { name, _ -> names += name }
+        if ("pass.json" in names) return sequenceOf({ parseSingle(raw, unzip(raw)) })
+        val nested = names.filter { it.endsWith(".pkpass", ignoreCase = true) }.distinct()
         if (nested.isEmpty()) throw PkPassException("Not a pkpass archive: pass.json is missing")
-        return nested.values.map { parseSingle(it, unzip(it)) }
+        return nested.asSequence().map { wanted ->
+            {
+                var archive: ByteArray? = null
+                walk(raw) { name, bytes -> if (name == wanted) archive = bytes }
+                archive!!.let { parseSingle(it, unzip(it)) }
+            }
+        }
     }
 
-    private fun unzip(raw: ByteArray): Map<String, ByteArray> {
-        val out = HashMap<String, ByteArray>()
+    private fun unzip(raw: ByteArray): Map<String, ByteArray> = LinkedHashMap<String, ByteArray>().also { out ->
+        walk(raw) { name, bytes -> out[name] = bytes }
+    }
+
+    private fun walk(raw: ByteArray, visit: (name: String, bytes: ByteArray) -> Unit) {
         var total = 0L
+        var count = 0
         try {
             ZipInputStream(ByteArrayInputStream(raw)).use { zip ->
                 while (true) {
-                    val e = zip.nextEntry ?: break
-                    if (e.isDirectory) continue
-                    if (out.size >= MAX_ENTRIES) throw PkPassException("Too many entries")
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) continue
+                    if (++count > MAX_ENTRIES) throw PkPassException("Too many entries")
                     val bytes = zip.readLimited(MAX_ARCHIVE_BYTES)
                     total += bytes.size
                     if (total > MAX_UNPACKED_BYTES) throw PkPassException("Archive is too large")
-                    out[e.name.removePrefix("/")] = bytes
+                    visit(entry.name.removePrefix("/"), bytes)
                 }
             }
-        } catch (e: java.util.zip.ZipException) {
-            throw PkPassException("Not a zip archive: ${e.message}")
+        } catch (error: java.util.zip.ZipException) {
+            throw PkPassException("Not a zip archive: ${error.message}")
         }
-        return out
     }
 
     private fun parseSingle(raw: ByteArray, entries: Map<String, ByteArray>): ParsedPass {
         val passBytes = entries["pass.json"] ?: throw PkPassException("pass.json is missing")
         val root = try {
             json.parseToJsonElement(PassStrings.decode(passBytes).trim()).jsonObject
-        } catch (e: IllegalArgumentException) {
-            throw PkPassException("pass.json is not valid JSON: ${e.message}")
+        } catch (error: IllegalArgumentException) {
+            throw PkPassException("pass.json is not valid JSON: ${error.message}")
         }
 
         val lang = pickLanguage(entries.keys)
         val strings = lang?.let { entries["$it.lproj/pass.strings"] }?.let(PassStrings::parse).orEmpty()
-        fun loc(s: String?) = s?.let { strings[it] ?: it }
+        fun loc(text: String?) = text?.let { strings[it] ?: it }
 
         val style = PassStyle.entries.firstOrNull { root[it.key] is JsonObject }
             ?: throw PkPassException("Unknown pass style")
@@ -89,8 +102,8 @@ class PkPassParser(
 
         val fields = buildList {
             for ((section, key) in SECTIONS) {
-                (styleObj[key] as? JsonArray)?.forEach { f ->
-                    parseField(section, f as? JsonObject ?: return@forEach, ::loc)?.let(::add)
+                (styleObj[key] as? JsonArray)?.forEach { field ->
+                    parseField(section, field as? JsonObject ?: return@forEach, ::loc)?.let(::add)
                 }
             }
         }
@@ -118,7 +131,7 @@ class PkPassParser(
     }
 
     private fun pickLanguage(names: Set<String>): String? {
-        val langs = names.mapNotNull { n -> n.substringBefore('/').takeIf { n.contains(".lproj/") }?.removeSuffix(".lproj") }.distinct()
+        val langs = names.mapNotNull { name -> name.substringBefore('/').takeIf { name.contains(".lproj/") }?.removeSuffix(".lproj") }.distinct()
         if (langs.isEmpty()) return null
         fun base(tag: String) = tag.substringBefore('-').substringBefore('_').lowercase()
         return langs.firstOrNull { base(it) == locale.language.lowercase() }
@@ -129,7 +142,7 @@ class PkPassParser(
     private fun bestImage(entries: Map<String, ByteArray>, role: String, lang: String?): ByteArray? {
         val names = listOf("$role@3x.png", "$role@2x.png", "$role.png")
         val dirs = listOfNotNull(lang?.let { "$it.lproj/" }, "")
-        for (dir in dirs) for (n in names) entries[dir + n]?.let { return it }
+        for (dir in dirs) for (name in names) entries[dir + name]?.let { return it }
         return null
     }
 
@@ -138,60 +151,60 @@ class PkPassParser(
             (root["barcodes"] as? JsonArray)?.forEach { (it as? JsonObject)?.let(::add) }
             (root["barcode"] as? JsonObject)?.let(::add)
         }
-        for (b in candidates) {
-            val format = BarcodeFormat.fromPassKit(b.string("format")) ?: continue
-            val message = b.string("message") ?: continue
-            return PassBarcode(format, message, loc(b.string("altText")), b.string("messageEncoding"))
+        for (barcode in candidates) {
+            val format = BarcodeFormat.fromPassKit(barcode.string("format")) ?: continue
+            val message = barcode.string("message") ?: continue
+            return PassBarcode(format, message, loc(barcode.string("altText")), barcode.string("messageEncoding"))
         }
         return null
     }
 
     private fun firstRelevantDate(root: JsonObject): Long? =
-        (root["relevantDates"] as? JsonArray)?.firstNotNullOfOrNull { d ->
-            val o = d as? JsonObject ?: return@firstNotNullOfOrNull null
-            (o.string("startDate") ?: o.string("date"))?.let(::parseInstant)
+        (root["relevantDates"] as? JsonArray)?.firstNotNullOfOrNull { element ->
+            val date = element as? JsonObject ?: return@firstNotNullOfOrNull null
+            (date.string("startDate") ?: date.string("date"))?.let(::parseInstant)
         }
 
-    private fun parseField(section: FieldSection, f: JsonObject, loc: (String?) -> String?): PassField? {
-        val key = f.string("key") ?: return null
-        val prim = (f["attributedValue"] ?: f["value"]) as? JsonPrimitive ?: return null
-        val styled = f.string("dateStyle") != null || f.string("timeStyle") != null
+    private fun parseField(section: FieldSection, field: JsonObject, loc: (String?) -> String?): PassField? {
+        val key = field.string("key") ?: return null
+        val prim = (field["attributedValue"] ?: field["value"]) as? JsonPrimitive ?: return null
+        val styled = field.string("dateStyle") != null || field.string("timeStyle") != null
         val value = when {
-            !prim.isString && prim.doubleOrNull != null -> formatNumber(prim.doubleOrNull!!, f)
+            !prim.isString && prim.doubleOrNull != null -> formatNumber(prim.doubleOrNull!!, field)
             else -> {
-                val s = loc(prim.content)!!.stripTags()
-                if (styled) formatDate(s, f) ?: s else s
+                val text = loc(prim.content)!!.stripTags()
+                if (styled) formatDate(text, field) ?: text else text
             }
         }
         if (value.isBlank()) return null
         return PassField(
             section,
             key,
-            loc(f.string("label"))?.takeIf { it.isNotBlank() },
+            loc(field.string("label"))?.takeIf { it.isNotBlank() },
             value,
-            loc(f.string("changeMessage"))?.takeIf { it.isNotBlank() },
+            loc(field.string("changeMessage"))?.takeIf { it.isNotBlank() },
             styled || PLAIN_DATE.matches(value),
         )
     }
 
-    private fun formatNumber(n: Double, f: JsonObject): String {
-        f.string("currencyCode")?.let { code ->
+    private fun formatNumber(number: Double, field: JsonObject): String {
+        field.string("currencyCode")?.let { code ->
             runCatching { Currency.getInstance(code) }.getOrNull()?.let { cur ->
-                return NumberFormat.getCurrencyInstance(locale).apply { currency = cur }.format(n)
+                return NumberFormat.getCurrencyInstance(locale).apply { currency = cur }.format(number)
             }
         }
-        return when (f.string("numberStyle")) {
-            "PKNumberStylePercent" -> NumberFormat.getPercentInstance(locale).format(n)
-            else -> NumberFormat.getNumberInstance(locale).format(n)
+        return when (field.string("numberStyle")) {
+            "PKNumberStylePercent" -> NumberFormat.getPercentInstance(locale).format(number)
+            else -> NumberFormat.getNumberInstance(locale).format(number)
         }
     }
 
-    private fun formatDate(value: String, f: JsonObject): String? {
+    private fun formatDate(value: String, field: JsonObject): String? {
         val dt = runCatching { OffsetDateTime.parse(value) }.getOrNull() ?: return null
-        val ignoreZone = (f["ignoresTimeZone"] as? JsonPrimitive)?.booleanOrNull == true
+        val ignoreZone = (field["ignoresTimeZone"] as? JsonPrimitive)?.booleanOrNull == true
         val local: LocalDateTime = if (ignoreZone) dt.toLocalDateTime() else dt.atZoneSameInstant(zone).toLocalDateTime()
-        val date = dateStyle(f.string("dateStyle"))
-        val time = dateStyle(f.string("timeStyle"))
+        val date = dateStyle(field.string("dateStyle"))
+        val time = dateStyle(field.string("timeStyle"))
         val fmt = when {
             date != null && time != null -> DateTimeFormatter.ofLocalizedDateTime(date, time)
             date != null -> DateTimeFormatter.ofLocalizedDate(date)
@@ -201,7 +214,7 @@ class PkPassParser(
         return fmt.withLocale(locale).format(local)
     }
 
-    private fun dateStyle(s: String?): FormatStyle? = when (s) {
+    private fun dateStyle(name: String?): FormatStyle? = when (name) {
         "PKDateStyleShort" -> FormatStyle.SHORT
         "PKDateStyleMedium" -> FormatStyle.MEDIUM
         "PKDateStyleLong" -> FormatStyle.LONG
@@ -209,9 +222,9 @@ class PkPassParser(
         else -> null
     }
 
-    private fun parseInstant(s: String): Long? =
-        runCatching { OffsetDateTime.parse(s).toInstant().toEpochMilli() }.getOrNull()
-            ?: runCatching { LocalDateTime.parse(s).atZone(zone).toInstant().toEpochMilli() }.getOrNull()
+    private fun parseInstant(text: String): Long? =
+        runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli() }.getOrNull()
 
     companion object {
         private const val MAX_ARCHIVE_BYTES = 20L * 1024 * 1024
@@ -233,13 +246,13 @@ class PkPassParser(
         private val RGB = Regex("""rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*[\d.]+\s*)?\)""")
 
         /** PassKit colors are `rgb(r, g, b)`; `#RRGGBB` shows up in the wild too. Returns ARGB. */
-        fun parseColor(s: String?): Int? {
-            if (s == null) return null
-            RGB.matchEntire(s.trim())?.let { m ->
-                val (r, g, b) = m.destructured.toList().map { it.toInt().coerceIn(0, 255) }
-                return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        fun parseColor(text: String?): Int? {
+            if (text == null) return null
+            RGB.matchEntire(text.trim())?.let { match ->
+                val (red, green, blue) = match.destructured.toList().map { it.toInt().coerceIn(0, 255) }
+                return (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
             }
-            val hex = s.trim().removePrefix("#")
+            val hex = text.trim().removePrefix("#")
             if (hex.length == 6) hex.toIntOrNull(16)?.let { return (0xFF shl 24) or it }
             return null
         }
@@ -255,11 +268,11 @@ class PkPassParser(
             val buf = ByteArray(64 * 1024)
             var total = 0L
             while (true) {
-                val n = read(buf)
-                if (n < 0) break
-                total += n
+                val count = read(buf)
+                if (count < 0) break
+                total += count
                 if (total > limit) throw PkPassException("File is too large")
-                out.write(buf, 0, n)
+                out.write(buf, 0, count)
             }
             return out.toByteArray()
         }

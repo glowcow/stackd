@@ -150,7 +150,7 @@ fun HomeScreen(
         HomeViewModel(app.container.cards, app.container.updater, app.container.settings)
     },
 ) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val resources = LocalResources.current
@@ -187,9 +187,9 @@ fun HomeScreen(
         try {
             events.collect { wallet.seekClose(start, it.progress) }
             wallet.close()
-        } catch (e: CancellationException) {
-            wallet.open(wallet.selected ?: throw e)
-            throw e
+        } catch (error: CancellationException) {
+            wallet.open(wallet.selected ?: throw error)
+            throw error
         }
     }
 
@@ -213,11 +213,11 @@ fun HomeScreen(
                             .size(56.dp)
                             .shadow(10.dp, CircleShape)
                             .clip(CircleShape)
-                            .background(c.text)
+                            .background(colors.text)
                             .clickable(enabled = !wallet.isOpen) { adding = true },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(StackdIcons.Plus, stringResource(R.string.add_card), tint = c.bg, modifier = Modifier.size(22.dp))
+                        Icon(StackdIcons.Plus, stringResource(R.string.add_card), tint = colors.bg, modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -306,18 +306,18 @@ fun HomeScreen(
 
 @Composable
 private fun FilterTabs(pager: PagerState, onSelect: (Int) -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     Column {
         BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
             val tabWidth = maxWidth / KindFilter.entries.size
             Row(Modifier.fillMaxSize()) {
-                KindFilter.entries.forEachIndexed { i, f ->
+                KindFilter.entries.forEachIndexed { i, entry ->
                     val active = i == pager.targetPage
                     Box(Modifier.weight(1f).fillMaxHeight().padding(bottom = 4.dp), contentAlignment = Alignment.BottomCenter) {
                         // The press highlight is a pill around the label, not the whole tab.
                         Text(
-                            stringResource(f.label),
-                            color = if (active) c.text else c.muted,
+                            stringResource(entry.label),
+                            color = if (active) colors.text else colors.muted,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 15.sp,
                             modifier = Modifier.clip(CircleShape).clickable { onSelect(i) }.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -336,7 +336,7 @@ private fun FilterTabs(pager: PagerState, onSelect: (Int) -> Unit) {
                     .width(INDICATOR_WIDTH)
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(c.accent),
+                    .background(colors.accent),
             )
         }
     }
@@ -346,7 +346,7 @@ private val INDICATOR_WIDTH = 44.dp
 
 @Composable
 private fun EmptyStack(filter: KindFilter, modifier: Modifier = Modifier) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     Column(
         modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
@@ -357,9 +357,9 @@ private fun EmptyStack(filter: KindFilter, modifier: Modifier = Modifier) {
             stringResource(if (filter == KindFilter.TICKETS) R.string.empty_tickets_title else R.string.empty_title),
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            color = c.text,
+            color = colors.text,
         )
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.empty_hint), color = c.muted, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.empty_hint), color = colors.muted, textAlign = TextAlign.Center)
     }
 }

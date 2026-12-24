@@ -97,7 +97,8 @@ fun StackdRoot(openCard: Flow<String>, openSettings: Flow<Unit>) {
         }
     }
 
-    val fade = fadeIn(tween(FADE_MS)) togetherWith fadeOut(tween(FADE_MS))
+    // Only the page on top fades, over a whole one: two half-faded pages dim what both of them hold, the island above all.
+    val fadeBack = EnterTransition.None togetherWith fadeOut(tween(FADE_MS))
     // The scanner covers the screen from below and leaves the same way, following the back gesture.
     val slideDown = EnterTransition.None togetherWith slideOutVertically(tween(SHEET_MS)) { it }
     val sheet = NavDisplay.transitionSpec {
@@ -110,9 +111,9 @@ fun StackdRoot(openCard: Flow<String>, openSettings: Flow<Unit>) {
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
         ),
-        transitionSpec = { fade },
-        popTransitionSpec = { fade },
-        predictivePopTransitionSpec = { fade },
+        transitionSpec = { fadeIn(tween(FADE_MS)) togetherWith ExitTransition.KeepUntilTransitionsFinished },
+        popTransitionSpec = { fadeBack },
+        predictivePopTransitionSpec = { fadeBack },
         entryProvider = entryProvider {
             entry<HomeRoute> {
                 HomeScreen(

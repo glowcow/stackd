@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <cloud-backup>
+    <!-- The cards hold numbers and tokens: they go to the cloud only under the key of the phone's screen lock. -->
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="database" path="." />
         <include domain="file" path="passes/" />
         <include domain="file" path="covers/" />

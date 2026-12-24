@@ -2,6 +2,7 @@ package dev.glowcow.stackd.data
 
 import androidx.room3.Dao
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -24,6 +25,10 @@ interface CardDao {
 
     @Upsert
     suspend fun upsert(card: Card)
+
+    /** Writes what [change] makes of the card as it is now; null when it is gone. */
+    @Transaction
+    suspend fun edit(id: String, change: (Card) -> Card): Card? = get(id)?.let(change)?.also { upsert(it) }
 
     @Query("UPDATE cards SET lastUsedAt = :at WHERE id = :id")
     suspend fun markUsed(id: String, at: Long)

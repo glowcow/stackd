@@ -5,6 +5,7 @@ import android.graphics.Color
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
+import java.nio.charset.Charset
 import com.google.zxing.BarcodeFormat as ZxFormat
 
 /** Renders barcodes at one pixel per module; scale up with nearest-neighbour filtering. */
@@ -13,12 +14,15 @@ object BarcodeRenderer {
     fun render(value: String, format: BarcodeFormat, encoding: String? = null): Bitmap? {
         val hints = buildMap<EncodeHintType, Any> {
             put(EncodeHintType.MARGIN, 0)
-            put(EncodeHintType.CHARACTER_SET, encoding?.takeIf { format.is2d } ?: "UTF-8")
+            put(EncodeHintType.CHARACTER_SET, encoding?.takeIf { format.is2d && fits(value, it) } ?: "UTF-8")
             if (format == BarcodeFormat.PDF_417) put(EncodeHintType.PDF417_COMPACT, false)
         }
         val matrix = runCatching { MultiFormatWriter().encode(value, format.zxing, 0, 0, hints) }.getOrNull() ?: return null
         return matrix.toBitmap(if (format.is2d) matrix.height else 1)
     }
+
+    /** Whether [encoding] is known here and has every character of [value]. */
+    private fun fits(value: String, encoding: String) = runCatching { Charset.forName(encoding).newEncoder().canEncode(value) }.getOrDefault(false)
 
     private fun BitMatrix.toBitmap(rows: Int): Bitmap {
         val pixels = IntArray(width * rows)

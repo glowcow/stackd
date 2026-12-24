@@ -13,8 +13,8 @@ object CardColors {
 
     fun inkFor(bg: Int): Int {
         fun channel(shift: Int): Double {
-            val c = ((bg shr shift) and 0xFF) / 255.0
-            return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+            val channel = ((bg shr shift) and 0xFF) / 255.0
+            return if (channel <= 0.03928) channel / 12.92 else Math.pow((channel + 0.055) / 1.055, 2.4)
         }
         val luminance = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
         return if (luminance > 0.18) INK_DARK else INK_LIGHT

@@ -24,21 +24,21 @@ object PassStrings {
             val sb = StringBuilder()
             i++ // opening quote
             while (i < text.length && text[i] != '"') {
-                val c = text[i]
-                if (c == '\\' && i + 1 < text.length) {
+                val char = text[i]
+                if (char == '\\' && i + 1 < text.length) {
                     i++
-                    when (val e = text[i]) {
+                    when (val escaped = text[i]) {
                         'n' -> sb.append('\n')
                         't' -> sb.append('\t')
                         'r' -> sb.append('\r')
                         'U', 'u' -> {
                             val hex = text.substring(i + 1, minOf(i + 5, text.length))
-                            hex.toIntOrNull(16)?.let { sb.append(it.toChar()); i += 4 } ?: sb.append(e)
+                            hex.toIntOrNull(16)?.let { sb.append(it.toChar()); i += 4 } ?: sb.append(escaped)
                         }
-                        else -> sb.append(e)
+                        else -> sb.append(escaped)
                     }
                 } else {
-                    sb.append(c)
+                    sb.append(char)
                 }
                 i++
             }
@@ -47,12 +47,12 @@ object PassStrings {
         }
 
         while (i < text.length) {
-            val c = text[i]
+            val char = text[i]
             when {
-                c == '"' -> tokens += readQuoted()
-                c == '/' && text.startsWith("/*", i) -> i = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
-                c == '/' && text.startsWith("//", i) -> i = text.indexOf('\n', i).let { if (it < 0) text.length else it + 1 }
-                c == ';' -> {
+                char == '"' -> tokens += readQuoted()
+                char == '/' && text.startsWith("/*", i) -> i = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
+                char == '/' && text.startsWith("//", i) -> i = text.indexOf('\n', i).let { if (it < 0) text.length else it + 1 }
+                char == ';' -> {
                     if (tokens.size == 2) out[tokens[0]] = tokens[1]
                     tokens.clear()
                     i++

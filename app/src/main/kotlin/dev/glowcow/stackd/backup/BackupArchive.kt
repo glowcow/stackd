@@ -51,11 +51,11 @@ object BackupArchive {
     /** Writes [cards] with the files they own under [filesDir]; the caller closes [out]. */
     fun write(out: OutputStream, cards: List<Card>, settings: BackupSettings?, app: String, createdAt: Long, filesDir: File) {
         val zip = ZipOutputStream(out)
-        val covers = cards.mapNotNull { c -> c.coverPath?.let(::File)?.takeIf { it.isFile && COVER_FILE.matches("covers/${it.name}") }?.let { c.id to it } }.toMap()
+        val covers = cards.mapNotNull { card -> card.coverPath?.let(::File)?.takeIf { it.isFile && COVER_FILE.matches("covers/${it.name}") }?.let { card.id to it } }.toMap()
         val manifest = BackupManifest(
             createdAt = createdAt,
             app = app,
-            cards = cards.map { it.copy(coverPath = covers[it.id]?.let { f -> "covers/${f.name}" }) },
+            cards = cards.map { it.copy(coverPath = covers[it.id]?.let { cover -> "covers/${cover.name}" }) },
             settings = settings,
         )
         zip.putNextEntry(ZipEntry(MANIFEST))
@@ -67,9 +67,9 @@ object BackupArchive {
             zip.closeEntry()
         }
         for (card in cards) {
-            File(filesDir, "passes/${card.id}").listFiles().orEmpty().sortedBy { it.name }.forEach { f ->
-                val name = "passes/${card.id}/${f.name}"
-                if (f.isFile && PASS_FILE.matches(name)) add(name, f)
+            File(filesDir, "passes/${card.id}").listFiles().orEmpty().sortedBy { it.name }.forEach { file ->
+                val name = "passes/${card.id}/${file.name}"
+                if (file.isFile && PASS_FILE.matches(name)) add(name, file)
             }
         }
         covers.values.distinct().forEach { add("covers/${it.name}", it) }
@@ -107,11 +107,11 @@ object BackupArchive {
         val buffer = ByteArray(64 * 1024)
         var copied = 0L
         while (true) {
-            val n = from.read(buffer)
-            if (n < 0) return copied
-            copied += n
+            val count = from.read(buffer)
+            if (count < 0) return copied
+            copied += count
             if (copied > limit) throw IOException("the backup is too large")
-            to.write(buffer, 0, n)
+            to.write(buffer, 0, count)
         }
     }
 }

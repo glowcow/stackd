@@ -59,23 +59,23 @@ class PassUpdater(
 
     private fun fetch(card: Card): Response {
         val url = URI("${card.webServiceUrl!!.trimEnd('/')}/v1/passes/${segment(card.passTypeId!!)}/${segment(card.serial!!)}").toURL()
-        val c = url.openConnection() as HttpsURLConnection
+        val connection = url.openConnection() as HttpsURLConnection
         try {
-            c.connectTimeout = TIMEOUT_MS
-            c.readTimeout = TIMEOUT_MS
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
             // The token must not follow a redirect to another host.
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("Authorization", "ApplePass ${card.authToken}")
-            card.lastModified?.let { c.setRequestProperty("If-Modified-Since", it) }
-            val code = c.responseCode
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Authorization", "ApplePass ${card.authToken}")
+            card.lastModified?.let { connection.setRequestProperty("If-Modified-Since", it) }
+            val code = connection.responseCode
             val body = if (code == HttpsURLConnection.HTTP_OK) {
-                c.inputStream.use { it.readNBytes(MAX_BYTES + 1) }.also { require(it.size <= MAX_BYTES) { "The pass is too large" } }
+                connection.inputStream.use { it.readNBytes(MAX_BYTES + 1) }.also { require(it.size <= MAX_BYTES) { "The pass is too large" } }
             } else {
                 null
             }
-            return Response(code, body, c.getHeaderField("Last-Modified"))
+            return Response(code, body, connection.getHeaderField("Last-Modified"))
         } finally {
-            c.disconnect()
+            connection.disconnect()
         }
     }
 
@@ -83,10 +83,10 @@ class PassUpdater(
         private const val TIMEOUT_MS = 20_000
         private const val MAX_BYTES = 20 * 1024 * 1024
 
-        private fun segment(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        private fun segment(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
-        /** The card without the bookkeeping of the update itself. */
-        private fun Card.content() = copy(lastModified = null, updatedAt = null)
+        /** The card without the bookkeeping of the update itself and what the user does to the card meanwhile. */
+        private fun Card.content() = copy(lastModified = null, updatedAt = null, lastUsedAt = null, pinned = false, note = null)
 
         /**
          * Fields that are new or have another value, worded for a notification. A pass whose issuer
@@ -97,9 +97,9 @@ class PassUpdater(
             val fields = new.fields()
             val changed = fields.filter { before[it.section to it.key] != it.value }
             val (marked, plain) = changed.partition { it.changeMessage != null }
-            val front = plain.filter { it.section != FieldSection.BACK && !it.isDate }.map { f ->
-                val value = before[f.section to f.key]?.let { was(f.value, it) } ?: f.value
-                f.label?.let { "$it: $value" } ?: value
+            val front = plain.filter { it.section != FieldSection.BACK && !it.isDate }.map { field ->
+                val value = before[field.section to field.key]?.let { was(field.value, it) } ?: field.value
+                field.label?.let { "$it: $value" } ?: value
             }
             val unmarked = fields.none { it.changeMessage != null }
             return PassChange(

@@ -28,13 +28,13 @@ class Backup(private val context: Context, private val cards: CardRepository, pr
     suspend fun save(uri: Uri, password: String?): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val all = cards.all()
-            val s = settings.settings.first()
+            val current = settings.settings.first()
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
             (if (password.isNullOrEmpty()) out else BackupCrypto.encrypt(out, password.toCharArray())).use {
                 BackupArchive.write(
                     out = it,
                     cards = all,
-                    settings = BackupSettings(s.theme.name, s.palette.name, s.maxBrightness, s.autoUpdate, s.updateHours, s.notifyAllChanges, s.appUpdate),
+                    settings = BackupSettings(current.theme.name, current.palette.name, current.maxBrightness, current.autoUpdate, current.updateHours, current.notifyAllChanges, current.appUpdate),
                     app = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),
                     createdAt = System.currentTimeMillis(),
                     filesDir = cards.filesRoot,
@@ -71,9 +71,9 @@ class Backup(private val context: Context, private val cards: CardRepository, pr
             val placed = manifest.cards.count { place(it, staging, overwrite) }
             if (overwrite || empty) manifest.settings?.let { settings.restore(it.toSettings()) }
             RestoreOutcome.Restored(placed)
-        } catch (e: WrongPasswordException) {
+        } catch (error: WrongPasswordException) {
             RestoreOutcome.WrongPassword
-        } catch (e: Exception) {
+        } catch (error: Exception) {
             RestoreOutcome.Invalid
         } finally {
             staging.deleteRecursively()
@@ -88,23 +88,20 @@ class Backup(private val context: Context, private val cards: CardRepository, pr
         // A pass already here under another id keeps that id: its type and serial are unique.
         val known = if (card.passTypeId != null && card.serial != null) cards.findPass(card.passTypeId, card.serial) else null
         val id = known?.id ?: card.id
-        if (!overwrite && cards.get(id) != null) return false
+        val here = cards.get(id)
+        if (!overwrite && here != null) return false
         val files = File(staging, "passes/${card.id}")
-        if (files.isDirectory) {
-            val target = cards.passDir(id)
-            target.deleteRecursively()
-            target.parentFile?.mkdirs()
-            files.copyRecursively(target, overwrite = true)
-        }
-        val cover = card.coverPath?.let { File(staging, it) }?.takeIf { it.isFile }?.let { it.copyTo(cards.coverFile(it.name), overwrite = true) }
+        if (files.isDirectory) cards.replacePass(id) { files.copyRecursively(it, overwrite = true) }
+        val cover = card.coverPath?.let { File(staging, it) }?.takeIf { it.isFile }?.let { it.copyTo(cards.newCoverFile()) }
         cards.save(card.copy(id = id, coverPath = cover?.path))
+        here?.coverPath?.let { File(it).delete() }
         return true
     }
 
-    private fun BackupSettings.toSettings() = AppSettings().let { d ->
+    private fun BackupSettings.toSettings() = AppSettings().let { defaults ->
         AppSettings(
-            theme = runCatching { ThemeMode.valueOf(theme) }.getOrDefault(d.theme),
-            palette = runCatching { Palette.valueOf(palette) }.getOrDefault(d.palette),
+            theme = runCatching { ThemeMode.valueOf(theme) }.getOrDefault(defaults.theme),
+            palette = runCatching { Palette.valueOf(palette) }.getOrDefault(defaults.palette),
             maxBrightness = maxBrightness,
             autoUpdate = autoUpdate,
             updateHours = updateHours,

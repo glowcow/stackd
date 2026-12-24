@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -64,25 +65,32 @@ import java.io.File
 /** Three stacked cards, the app mark from the header. */
 @Composable
 fun StackdLogo(modifier: Modifier = Modifier) {
-    val c = StackdTheme.colors
-    Canvas(modifier.size(30.dp, 27.dp)) {
-        val s = size.width / 62f
-        fun card(x: Float, y: Float, color: Color) {
-            val tl = Offset((x - 20f) * s, (y - 22f) * s)
-            val sz = Size(44f * s, 30f * s)
-            drawRoundRect(color, tl, sz, CornerRadius(6f * s))
-            drawRoundRect(c.bg, tl, sz, CornerRadius(6f * s), style = Stroke(3f * s))
+    Canvas(modifier.size(56.dp)) {
+        val unit = size.width / 72f
+        drawRoundRect(
+            Brush.linearGradient(listOf(LogoLight, LogoDeep), Offset(12f * unit, 0f), Offset(60f * unit, size.height)),
+            cornerRadius = CornerRadius(19f * unit),
+        )
+        fun card(left: Float, top: Float, alpha: Float) {
+            val corner = Offset(left * unit, top * unit)
+            val face = Size(38f * unit, 26.5f * unit)
+            drawRoundRect(Color.White.copy(alpha = alpha), corner, face, CornerRadius(5.5f * unit))
+            drawRoundRect(Color.White.copy(alpha = 0.7f), corner, face, CornerRadius(5.5f * unit), style = Stroke(unit))
         }
-        card(34f, 26f, c.muted)
-        card(28f, 35f, c.text)
-        card(22f, 44f, c.accent)
+        card(23f, 12.5f, 0.25f)
+        card(17f, 21.5f, 0.4f)
+        card(11f, 30.5f, 0.85f)
     }
 }
 
+// The two ends of the launcher icon's ground.
+private val LogoLight = Color(0xFFFF9A5A)
+private val LogoDeep = Color(0xFFF0431F)
+
 @Composable
-fun BarcodeImage(value: String, format: BarcodeFormat, modifier: Modifier = Modifier) {
-    val bitmap by produceState<ImageBitmap?>(null, value, format) {
-        this.value = withContext(Dispatchers.Default) { BarcodeRenderer.render(value, format)?.asImageBitmap() }
+fun BarcodeImage(value: String, format: BarcodeFormat, encoding: String?, modifier: Modifier = Modifier) {
+    val bitmap by produceState<ImageBitmap?>(null, value, format, encoding) {
+        this.value = withContext(Dispatchers.Default) { BarcodeRenderer.render(value, format, encoding)?.asImageBitmap() }
     }
     bitmap?.let {
         Image(
@@ -99,12 +107,12 @@ fun BarcodeImage(value: String, format: BarcodeFormat, modifier: Modifier = Modi
 @Composable
 fun rememberFileBitmap(path: String?, maxSize: Int = 1600, version: Any? = null): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(null, path, version) {
-        value = path?.let { p ->
+        value = path?.let { known ->
             withContext(Dispatchers.IO) {
                 runCatching {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(p))) { d, info, _ ->
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(known))) { decoder, info, _ ->
                         val scale = maxOf(info.size.width, info.size.height).toFloat() / maxSize
-                        if (scale > 1f) d.setTargetSize((info.size.width / scale).toInt(), (info.size.height / scale).toInt())
+                        if (scale > 1f) decoder.setTargetSize((info.size.width / scale).toInt(), (info.size.height / scale).toInt())
                     }.asImageBitmap()
                 }.getOrNull()
             }
@@ -195,7 +203,7 @@ private fun BarcodeStrip(card: Card) {
             format.is2d -> Modifier.size(40.dp)
             else -> Modifier.weight(1f).height(32.dp)
         }
-        BarcodeImage(value, format, codeModifier)
+        BarcodeImage(value, format, card.barcodeEncoding, codeModifier)
         if (format.is2d) Spacer(Modifier.weight(1f))
         Text(
             card.maskedNumber.orEmpty(),
@@ -227,10 +235,10 @@ enum class TopTab(val icon: ImageVector, val label: Int) {
 
 @Composable
 fun BottomBar(current: TopTab, onSelect: (TopTab) -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     IslandIcons {
         for (tab in TopTab.entries) {
-            IconButton48(tab.icon, stringResource(tab.label), tint = if (tab == current) c.text else c.muted, size = 24.dp) { onSelect(tab) }
+            IconButton48(tab.icon, stringResource(tab.label), tint = if (tab == current) colors.text else colors.muted, size = 24.dp) { onSelect(tab) }
         }
     }
 }
@@ -283,19 +291,19 @@ fun IconButton48(
 /** The primary action of a page: a dark pill with a light label, 48 dp to touch. */
 @Composable
 fun PillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     Box(
         Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            color = if (enabled) c.bg else c.muted,
+            color = if (enabled) colors.bg else colors.muted,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
             maxLines = 1,
             // One that cannot be used takes the colour of a block: a chip is lost on the ground of a grouped page.
-            modifier = Modifier.clip(CircleShape).background(if (enabled) c.text else c.group).padding(horizontal = 16.dp, vertical = 9.dp),
+            modifier = Modifier.clip(CircleShape).background(if (enabled) colors.text else colors.group).padding(horizontal = 16.dp, vertical = 9.dp),
         )
     }
 }

@@ -140,7 +140,7 @@ private fun BarcodeBlock(card: Card, bright: Boolean) {
             format.is2d -> Modifier.size(184.dp)
             else -> Modifier.fillMaxWidth().height(88.dp)
         }
-        BarcodeImage(value, format, size)
+        BarcodeImage(value, format, card.barcodeEncoding, size)
         (card.barcodeAltText ?: value.takeIf { it.length <= 40 })?.let {
             Text(
                 it,
@@ -186,33 +186,33 @@ fun CardActions(
 
 @Composable
 private fun RowScope.Action(icon: ImageVector, label: String, busy: Boolean = false, onClick: () -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     Column(
         Modifier.weight(1f).height(64.dp).clip(CircleShape).clickable(enabled = !busy, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = c.accent, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(22.dp), color = colors.accent, strokeWidth = 2.dp)
         } else {
-            Icon(icon, null, tint = c.text, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = colors.text, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 12.sp, color = c.text, maxLines = 1)
+        Text(label, fontSize = 12.sp, color = colors.text, maxLines = 1)
     }
 }
 
 /** Back of the card: pass back fields, dates, note, and delete, which asks first in a sheet of its own. */
 @Composable
 fun CardDetailsSheet(card: Card, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     var confirm by remember { mutableStateOf(false) }
     // Set by the delete row, so the sheet that slides away gives way to the question.
     var asking by remember { mutableStateOf(false) }
     if (confirm) {
         GroupSheet(stringResource(R.string.delete_title, card.name), onDismiss) { pick ->
-            Text(stringResource(R.string.delete_text), color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
-            Group { GroupRow(stringResource(R.string.delete), titleColor = c.danger, icon = StackdIcons.Trash, iconTint = c.danger, onClick = { pick(onDelete) }, trailing = {}) }
+            Text(stringResource(R.string.delete_text), color = colors.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
+            Group { GroupRow(stringResource(R.string.delete), titleColor = colors.danger, icon = StackdIcons.Trash, iconTint = colors.danger, onClick = { pick(onDelete) }, trailing = {}) }
         }
     } else {
         GroupSheet(card.name, onDismiss = { if (asking) confirm = true else onDismiss() }) { pick ->
@@ -221,7 +221,7 @@ fun CardDetailsSheet(card: Card, onDismiss: () -> Unit, onDelete: () -> Unit) {
                 GroupRow(
                     stringResource(R.string.delete),
                     icon = StackdIcons.Trash,
-                    iconTint = c.danger,
+                    iconTint = colors.danger,
                     onClick = {
                         asking = true
                         pick {}
@@ -234,7 +234,7 @@ fun CardDetailsSheet(card: Card, onDismiss: () -> Unit, onDelete: () -> Unit) {
 
 @Composable
 private fun InfoRows(card: Card) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val fields = remember(card.fieldsJson) { card.fields().filter { it.section == FieldSection.BACK } }
     val rows = buildList {
         fields.forEach { add((it.label ?: "") to it.value) }
@@ -248,8 +248,8 @@ private fun InfoRows(card: Card) {
         // A long value gets the full width under its label.
         if (value.length > 24 || value.contains('\n') || label.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (label.isNotEmpty()) Text(label, color = c.muted, fontSize = 13.sp)
-                Text(value, color = c.text, fontSize = 15.sp)
+                if (label.isNotEmpty()) Text(label, color = colors.muted, fontSize = 13.sp)
+                Text(value, color = colors.text, fontSize = 15.sp)
             }
         } else {
             GroupRow(label, value = value)
@@ -263,10 +263,10 @@ fun ScreenBrightness(max: Boolean) {
     val view = LocalView.current
     DisposableEffect(max) {
         val window = (view.context as? Activity)?.window
-        window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = if (max) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
+        window?.let { target -> target.attributes = target.attributes.apply { screenBrightness = if (max) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
         view.keepScreenOn = true
         onDispose {
-            window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
+            window?.let { target -> target.attributes = target.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
             view.keepScreenOn = false
         }
     }

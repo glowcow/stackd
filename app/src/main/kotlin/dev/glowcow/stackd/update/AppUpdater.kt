@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider
 import dev.glowcow.stackd.MainActivity
 import dev.glowcow.stackd.R
 import dev.glowcow.stackd.container
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,11 +58,25 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private val _state = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val state: StateFlow<AppUpdateState> = _state
 
+    init {
+        // An APK that is installed by now is of no more use.
+        scope.launch(Dispatchers.IO) {
+            folder.listFiles().orEmpty().filter { !isNewer(it.name.removePrefix("stackd-").removeSuffix(".apk"), current) }.forEach { it.delete() }
+        }
+    }
+
+    private val folder: File get() = File(context.cacheDir, "update")
+
     /** Asks GitHub for the latest release; returns it when it is newer than this build. */
     suspend fun check(): AppRelease? {
         if (!supported || _state.value is AppUpdateState.Downloading) return null
         _state.value = AppUpdateState.Checking
-        val result = withContext(Dispatchers.IO) { runCatching { latest() } }
+        val result = try {
+            withContext(Dispatchers.IO) { runCatching { latest() } }
+        } catch (error: CancellationException) {
+            _state.value = AppUpdateState.Idle
+            throw error
+        }
         val release = result.getOrNull()
         _state.value = when {
             result.isFailure -> AppUpdateState.Failed
@@ -98,14 +113,14 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     }
 
     private fun latest(): AppRelease? {
-        val c = URI(LATEST_URL).toURL().openConnection() as HttpsURLConnection
+        val connection = URI(LATEST_URL).toURL().openConnection() as HttpsURLConnection
         try {
-            c.connectTimeout = TIMEOUT_MS
-            c.readTimeout = TIMEOUT_MS
-            c.setRequestProperty("Accept", "application/vnd.github+json")
-            c.setRequestProperty("User-Agent", "stackd/$current")
-            check(c.responseCode == HttpsURLConnection.HTTP_OK) { "GitHub answered ${c.responseCode}" }
-            val root = Json.parseToJsonElement(c.inputStream.use { it.readNBytes(MAX_JSON_BYTES).decodeToString() }).jsonObject
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("User-Agent", "stackd/$current")
+            check(connection.responseCode == HttpsURLConnection.HTTP_OK) { "GitHub answered ${connection.responseCode}" }
+            val root = Json.parseToJsonElement(connection.inputStream.use { it.readNBytes(MAX_JSON_BYTES).decodeToString() }).jsonObject
             val version = root.getValue("tag_name").jsonPrimitive.content.removePrefix("v")
             if (!isNewer(version, current)) return null
             val name = "stackd-$version-${Build.SUPPORTED_ABIS.first()}-release.apk"
@@ -115,32 +130,32 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             if (!url.startsWith(DOWNLOAD_PREFIX)) return null
             return AppRelease(version, plain(root["body"]?.jsonPrimitive?.content.orEmpty()), url, asset.getValue("size").jsonPrimitive.long)
         } finally {
-            c.disconnect()
+            connection.disconnect()
         }
     }
 
     private fun download(release: AppRelease, onProgress: (Float) -> Unit): File {
         require(release.size in 1..MAX_APK_BYTES) { "Unexpected APK size" }
-        val dir = File(context.cacheDir, "update")
+        val dir = folder
         dir.deleteRecursively()
         dir.mkdirs()
         val file = File(dir, "stackd-${release.version}.apk")
-        val c = URI(release.url).toURL().openConnection() as HttpsURLConnection
+        val connection = URI(release.url).toURL().openConnection() as HttpsURLConnection
         try {
-            c.connectTimeout = TIMEOUT_MS
-            c.readTimeout = TIMEOUT_MS
-            c.setRequestProperty("User-Agent", "stackd/$current")
-            check(c.responseCode == HttpsURLConnection.HTTP_OK) { "Download answered ${c.responseCode}" }
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.setRequestProperty("User-Agent", "stackd/$current")
+            check(connection.responseCode == HttpsURLConnection.HTTP_OK) { "Download answered ${connection.responseCode}" }
             var done = 0L
-            c.inputStream.use { input ->
+            connection.inputStream.use { input ->
                 file.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        done += n
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        done += count
                         check(done <= release.size) { "The APK is larger than announced" }
-                        output.write(buffer, 0, n)
+                        output.write(buffer, 0, count)
                         onProgress(done.toFloat() / release.size)
                     }
                 }
@@ -148,7 +163,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             check(done == release.size) { "The APK is incomplete" }
             return file
         } finally {
-            c.disconnect()
+            connection.disconnect()
         }
     }
 
@@ -162,7 +177,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
         /** `X.Y.Z` as numbers, or null for anything else. */
         internal fun parse(version: String): List<Int>? =
-            version.split(".").map { it.toIntOrNull() ?: return null }.takeIf { it.size == 3 && it.all { n -> n >= 0 } }
+            version.split(".").map { it.toIntOrNull() ?: return null }.takeIf { it.size == 3 && it.all { part -> part >= 0 } }
 
         /** Release notes are Markdown; shown as text, they lose the heading marks and code ticks. */
         internal fun plain(notes: String): String =
@@ -171,9 +186,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         private val HEADING = Regex("^#+\\s*")
 
         internal fun isNewer(candidate: String, current: String): Boolean {
-            val a = parse(candidate) ?: return false
-            val b = parse(current) ?: return false
-            for (i in 0..2) if (a[i] != b[i]) return a[i] > b[i]
+            val theirs = parse(candidate) ?: return false
+            val ours = parse(current) ?: return false
+            for (i in 0..2) if (theirs[i] != ours[i]) return theirs[i] > ours[i]
             return false
         }
     }
@@ -208,7 +223,9 @@ class AppUpdateService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         job = container.scope.launch {
             val release = container.appUpdater.check()
-            if (release != null && container.settings.firstRun("app_update_${release.version}")) notify(release)
+            // A version is told of once, and counts as told only when a notification can be shown.
+            val shows = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+            if (release != null && shows && container.settings.firstRun("app_update_${release.version}")) notify(release)
             jobFinished(params, false)
         }
         return true
@@ -221,7 +238,6 @@ class AppUpdateService : JobService() {
 
     private fun notify(release: AppRelease) {
         val manager = getSystemService(NotificationManager::class.java)
-        if (!manager.areNotificationsEnabled()) return
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.app_update_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )

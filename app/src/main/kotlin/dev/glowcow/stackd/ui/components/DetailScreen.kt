@@ -47,12 +47,12 @@ fun DetailScreen(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val page = rememberGraphicsLayer()
     var header by remember { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
     val scrolled by remember { derivedStateOf { scroll.value > 0 } }
-    Box(Modifier.fillMaxSize().background(c.groupBg).imePadding()) {
+    Box(Modifier.fillMaxSize().background(colors.groupBg).imePadding()) {
         Box(
             Modifier.fillMaxSize().drawWithContent {
                 page.record { this@drawWithContent.drawContent() }
@@ -75,7 +75,7 @@ fun DetailScreen(
             Modifier
                 .fillMaxWidth()
                 .onSizeChanged { header = it.height }
-                .frosted(page, c.groupBg) { Offset.Zero }
+                .frosted(page, colors.groupBg) { Offset.Zero }
                 .solid()
                 .statusBarsPadding(),
         ) {

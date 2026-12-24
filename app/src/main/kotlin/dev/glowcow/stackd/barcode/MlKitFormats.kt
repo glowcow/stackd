@@ -18,8 +18,8 @@ object MlKitFormats {
         BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).build(),
     )
 
-    fun toScanned(b: Barcode): ScannedCode? {
-        val format = when (b.format) {
+    fun toScanned(barcode: Barcode): ScannedCode? {
+        val format = when (barcode.format) {
             Barcode.FORMAT_QR_CODE -> BarcodeFormat.QR_CODE
             Barcode.FORMAT_AZTEC -> BarcodeFormat.AZTEC
             Barcode.FORMAT_DATA_MATRIX -> BarcodeFormat.DATA_MATRIX
@@ -35,7 +35,7 @@ object MlKitFormats {
             Barcode.FORMAT_CODABAR -> BarcodeFormat.CODABAR
             else -> return null
         }
-        val value = b.rawValue?.takeIf { it.isNotEmpty() } ?: return null
+        val value = barcode.rawValue?.takeIf { it.isNotEmpty() } ?: return null
         return ScannedCode(value, format)
     }
 

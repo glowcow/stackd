@@ -35,12 +35,14 @@ Spanish.
 - **Add** — a `.pkpass` file, a live barcode scan, a barcode in a gallery
   image, a photo of the card as its cover, or the number typed by hand.
 - **`.pkpass`** — opens passes and `.pkpasses` bundles from mail, a browser
-  or a file manager, with their colours, images and translations.
+  or a file manager, with their colours, images and translations. A pass
+  opened again takes the issuer's changes and keeps your own.
 - **Search** — finds a card by its name, number or note.
 - **Pass updates** — a tap refreshes a pass from its issuer and the phone
   answers in the hand; on a schedule it notifies what changed. Off by default.
 - **Backup** — every card and the settings in one file, encrypted with a
-  password if you set one; also part of Android's own backup.
+  password if you set one; also part of Android's own backup, in the cloud
+  only when that is end-to-end encrypted.
 - **App updates** — checks the releases on GitHub and installs a new
   version from inside the app. The weekly check is off by default.
 - **Look** — light, dark or system theme, two colour schemes, ten
@@ -142,7 +144,8 @@ uninstalled before installing a newer one.
 
 ## Design
 
-Mockups and the launcher icon come from the `stackd-design` bundle. The
+Mockups come from the `stackd-design` bundle. The launcher icon is three glass
+cards on orange; the splash screen shows it on a tile. The
 default *classic* scheme is neutral grey — light `#F1F1F1` / dark `#101010`
 backgrounds, accent `#1F6FEB`; the *warm* scheme of the original design has
 `#F0EEE6` / `#141413` and accent `#D97757`. Card colours are

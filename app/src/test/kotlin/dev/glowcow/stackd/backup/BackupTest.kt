@@ -116,11 +116,19 @@ class BackupTest {
         assertThrows(WrongPasswordException::class.java) { open(sealed, "wrong") }
 
         val damaged = sealed.copyOf().also { it[it.size - 20] = (it[it.size - 20] + 1).toByte() }
-        val e = assertThrows(IOException::class.java) { open(damaged, "right") }
-        assertFalse(e is WrongPasswordException)
+        val error = assertThrows(IOException::class.java) { open(damaged, "right") }
+        assertFalse(error is WrongPasswordException)
 
         // Cut at a chunk border: every chunk left is intact, yet none of them is the last one.
         val cut = sealed.copyOf(28 + 4 + 64 * 1024 + 16)
         assertThrows(IOException::class.java) { open(cut, "right") }
+    }
+
+    /** Sealed by the first versions, whose key took 200 000 rounds. */
+    @Test
+    fun aBackupOfTheFirstVersionsStillOpens() {
+        val sealed = "535441434b44010a000102030405060708090a0b0c0d0e0f0102030480000014932dd410b434ad8a59b5cca5697cc01ef3c408fb".hexToByteArray()
+        assertTrue(BackupCrypto.isEncrypted(sealed))
+        assertArrayEquals("kept".toByteArray(), open(sealed, "right"))
     }
 }

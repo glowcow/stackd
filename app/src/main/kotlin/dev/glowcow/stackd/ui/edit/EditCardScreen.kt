@@ -51,6 +51,7 @@ import dev.glowcow.stackd.ui.components.cardMeta
 import dev.glowcow.stackd.ui.theme.StackdIcons
 import dev.glowcow.stackd.ui.theme.StackdTheme
 import kotlinx.coroutines.launch
+import java.io.File
 
 class EditCardViewModel(private val route: EditRoute, private val repo: CardRepository) : ViewModel() {
     var loaded by mutableStateOf(route.id == null)
@@ -71,15 +72,15 @@ class EditCardViewModel(private val route: EditRoute, private val repo: CardRepo
     init {
         route.id?.let { id ->
             viewModelScope.launch {
-                repo.get(id)?.let { c ->
-                    original = c
-                    name = c.name
-                    subtitle = c.subtitle.orEmpty()
-                    kind = c.kind
-                    value = c.barcodeValue.orEmpty()
-                    format = c.barcodeFormat
-                    color = c.bgColor
-                    note = c.note.orEmpty()
+                repo.get(id)?.let { card ->
+                    original = card
+                    name = card.name
+                    subtitle = card.subtitle.orEmpty()
+                    kind = card.kind
+                    value = card.barcodeValue.orEmpty()
+                    format = card.barcodeFormat
+                    color = card.bgColor
+                    note = card.note.orEmpty()
                 }
                 loaded = true
             }
@@ -90,46 +91,53 @@ class EditCardViewModel(private val route: EditRoute, private val repo: CardRepo
 
     val canSave get() = loaded && name.isNotBlank() && (value.isNotBlank() || route.draft?.coverPath != null || isPass)
 
-    fun preview(): Card = build(original?.id ?: "preview")
+    fun preview(): Card = original?.let(::edited) ?: created("preview")
 
-    private fun build(id: String): Card {
-        val base = original
-        val v = value.trim().takeIf { it.isNotEmpty() }
-        val keepPassColors = base != null && base.bgColor == color
-        return Card(
+    private fun created(id: String) = edited(
+        Card(
             id = id,
             kind = kind,
-            source = base?.source ?: route.draft?.source ?: CardSource.MANUAL,
+            source = route.draft?.source ?: CardSource.MANUAL,
+            name = "",
+            bgColor = color,
+            fgColor = CardColors.inkFor(color),
+            createdAt = System.currentTimeMillis(),
+            coverPath = route.draft?.coverPath,
+        ),
+    )
+
+    /** [base] with what this page can change; a pass keeps the barcode and the kind its issuer gave it. */
+    private fun edited(base: Card): Card {
+        val number = value.trim().takeIf { it.isNotEmpty() }
+        val recoloured = original?.let { it.bgColor != color } ?: true
+        val card = base.copy(
             name = name.trim(),
             subtitle = subtitle.trim().takeIf { it.isNotEmpty() },
-            barcodeValue = v,
-            barcodeFormat = effectiveFormat,
-            barcodeAltText = base?.barcodeAltText?.takeIf { v == base.barcodeValue },
-            bgColor = color,
-            fgColor = if (keepPassColors) base.fgColor else CardColors.inkFor(color),
-            labelColor = if (keepPassColors) base.labelColor else null,
+            bgColor = if (recoloured) color else base.bgColor,
+            fgColor = if (recoloured) CardColors.inkFor(color) else base.fgColor,
+            labelColor = if (recoloured) null else base.labelColor,
             note = note.trim().takeIf { it.isNotEmpty() },
-            pinned = base?.pinned ?: false,
-            createdAt = base?.createdAt ?: System.currentTimeMillis(),
-            lastUsedAt = base?.lastUsedAt,
-            relevantAt = base?.relevantAt,
-            expiresAt = base?.expiresAt,
-            voided = base?.voided ?: false,
-            passTypeId = base?.passTypeId,
-            serial = base?.serial,
-            fieldsJson = base?.fieldsJson,
-            coverPath = base?.coverPath ?: route.draft?.coverPath,
-            webServiceUrl = base?.webServiceUrl,
-            authToken = base?.authToken,
-            lastModified = base?.lastModified,
-            updatedAt = base?.updatedAt,
+        )
+        if (base.isPass) return card
+        return card.copy(
+            kind = kind,
+            barcodeValue = number,
+            barcodeFormat = effectiveFormat,
+            barcodeAltText = base.barcodeAltText?.takeIf { number == base.barcodeValue },
         )
     }
 
+    private var saved = false
+
     fun save(onSaved: (String) -> Unit) = viewModelScope.launch {
-        val card = build(original?.id ?: CardRepository.newId())
-        repo.save(card)
+        saved = true
+        val card = route.id?.let { repo.edit(it, ::edited) } ?: created(CardRepository.newId()).also { repo.save(it) }
         onSaved(card.id)
+    }
+
+    /** The page is left for good: a photo taken for a card that was not saved goes with it. */
+    override fun onCleared() {
+        if (!saved) route.draft?.coverPath?.let { File(it).delete() }
     }
 }
 
@@ -142,7 +150,7 @@ fun EditCardScreen(
         EditCardViewModel(route, (this[APPLICATION_KEY] as StackdApp).container.cards)
     },
 ) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     var picker by remember { mutableStateOf<Picker?>(null) }
     val auto = stringResource(R.string.edit_format_auto)
     val kinds = listOf(CardKind.CARD to stringResource(R.string.kind_card), CardKind.TICKET to stringResource(R.string.kind_ticket))
@@ -180,9 +188,9 @@ fun EditCardScreen(
                 GroupDivider()
                 GroupRow(
                     stringResource(R.string.edit_format),
-                    value = when (val f = vm.format) {
+                    value = when (val chosen = vm.format) {
                         null -> vm.effectiveFormat?.let { "$auto · ${it.label}" } ?: auto
-                        else -> f.label
+                        else -> chosen.label
                     },
                     onClick = { picker = Picker.FORMAT },
                 )
@@ -190,7 +198,7 @@ fun EditCardScreen(
         }
         Group {
             Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 6.dp)) {
-                Text(stringResource(R.string.edit_color), color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                Text(stringResource(R.string.edit_color), color = colors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
                 FlowRow {
                     CardColors.palette.forEach { col ->
                         // The swatch is 36 dp, its touch target 48.
@@ -200,7 +208,7 @@ fun EditCardScreen(
                                     .size(36.dp)
                                     .clip(CircleShape)
                                     .background(Color(col))
-                                    .border(if (col == vm.color) 3.dp else 1.dp, if (col == vm.color) c.text else c.line, CircleShape),
+                                    .border(if (col == vm.color) 3.dp else 1.dp, if (col == vm.color) colors.text else colors.line, CircleShape),
                             )
                         }
                     }

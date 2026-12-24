@@ -75,7 +75,7 @@ fun ScannerScreen(
     onClose: () -> Unit,
     onDraft: (CardDraft) -> Unit,
 ) = StackdColorsProvider(LocalDarkColors.current) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -119,7 +119,8 @@ fun ScannerScreen(
                     }
                 }
 
-                override fun onError(e: ImageCaptureException) {
+                override fun onError(error: ImageCaptureException) {
+                    file.delete()
                     busy = false
                     toast(R.string.scan_capture_failed)
                 }
@@ -127,14 +128,14 @@ fun ScannerScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(c.groupBg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(colors.groupBg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton48(StackdIcons.Close, stringResource(R.string.close), onClick = onClose)
             PageTitle(stringResource(if (photo) R.string.add_photo else R.string.tab_scanner), Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
             IconButton48(
                 if (torch) StackdIcons.FlashOn else StackdIcons.Flash,
                 stringResource(R.string.scan_flash),
-                tint = if (torch) c.accent else c.text,
+                tint = if (torch) colors.accent else colors.text,
             ) { torch = !torch }
         }
 
@@ -144,7 +145,7 @@ fun ScannerScreen(
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(20.dp))
-                .background(c.chip),
+                .background(colors.chip),
             contentAlignment = Alignment.Center,
         ) {
             if (hasCamera) {
@@ -169,14 +170,14 @@ fun ScannerScreen(
                 }
                 Text(
                     stringResource(hint),
-                    color = c.text,
+                    color = colors.text,
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center,
                     // Opaque: a camera preview is not part of a page that glass could blur.
                     modifier = Modifier
                         .widthIn(max = 280.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(c.groupBg)
+                        .background(colors.groupBg)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
                 if (!hasCamera) {
@@ -199,11 +200,11 @@ fun ScannerScreen(
                     Modifier
                         .size(76.dp)
                         .clip(CircleShape)
-                        .border(4.dp, if (busy) c.muted else c.text, CircleShape)
+                        .border(4.dp, if (busy) colors.muted else colors.text, CircleShape)
                         .clickable(enabled = !busy, onClickLabel = stringResource(R.string.scan_shutter)) { shoot() }
                         .padding(9.dp)
                         .clip(CircleShape)
-                        .background(if (busy) c.muted else c.text),
+                        .background(if (busy) colors.muted else colors.text),
                 )
             }
         }
@@ -219,8 +220,8 @@ private fun ScanFrame() {
         ).toPath()
     }
     Canvas(Modifier.size(300.dp, 190.dp)) {
-        val s = size.width / 300f
-        scale(s, pivot = Offset.Zero) {
+        val unit = size.width / 300f
+        scale(unit, pivot = Offset.Zero) {
             drawPath(corners, accent, style = Stroke(width = 4f, cap = StrokeCap.Round))
         }
     }

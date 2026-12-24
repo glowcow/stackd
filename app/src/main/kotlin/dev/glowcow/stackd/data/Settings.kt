@@ -38,15 +38,15 @@ class SettingsStore(private val context: Context) {
     private val notifyAllKey = booleanPreferencesKey("notify_all_changes")
     private val appUpdateKey = booleanPreferencesKey("app_update")
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
-            theme = p[themeKey]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
-            palette = p[paletteKey]?.let { runCatching { Palette.valueOf(it) }.getOrNull() } ?: Palette.CLASSIC,
-            maxBrightness = p[brightnessKey] ?: true,
-            autoUpdate = p[autoUpdateKey] ?: false,
-            updateHours = p[updateHoursKey] ?: 6,
-            notifyAllChanges = p[notifyAllKey] ?: false,
-            appUpdate = p[appUpdateKey] ?: false,
+            theme = prefs[themeKey]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
+            palette = prefs[paletteKey]?.let { runCatching { Palette.valueOf(it) }.getOrNull() } ?: Palette.CLASSIC,
+            maxBrightness = prefs[brightnessKey] ?: true,
+            autoUpdate = prefs[autoUpdateKey] ?: false,
+            updateHours = prefs[updateHoursKey] ?: 6,
+            notifyAllChanges = prefs[notifyAllKey] ?: false,
+            appUpdate = prefs[appUpdateKey] ?: false,
         )
     }
 
@@ -65,14 +65,14 @@ class SettingsStore(private val context: Context) {
     suspend fun setAppUpdate(on: Boolean) = context.dataStore.edit { it[appUpdateKey] = on }
 
     /** Replaces every setting at once, as when a backup is restored. */
-    suspend fun restore(s: AppSettings) = context.dataStore.edit {
-        it[themeKey] = s.theme.name
-        it[paletteKey] = s.palette.name
-        it[brightnessKey] = s.maxBrightness
-        it[autoUpdateKey] = s.autoUpdate
-        it[updateHoursKey] = s.updateHours
-        it[notifyAllKey] = s.notifyAllChanges
-        it[appUpdateKey] = s.appUpdate
+    suspend fun restore(restored: AppSettings) = context.dataStore.edit {
+        it[themeKey] = restored.theme.name
+        it[paletteKey] = restored.palette.name
+        it[brightnessKey] = restored.maxBrightness
+        it[autoUpdateKey] = restored.autoUpdate
+        it[updateHoursKey] = restored.updateHours
+        it[notifyAllKey] = restored.notifyAllChanges
+        it[appUpdateKey] = restored.appUpdate
     }
 
     /** True the first time it is called for [task]. */

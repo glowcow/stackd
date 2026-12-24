@@ -112,7 +112,7 @@ fun GroupRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -126,10 +126,10 @@ fun GroupRow(
         // Beside a value the title keeps its words whole, up to half a phone's width; the value takes what is left.
         Column(if (value == null) Modifier.weight(1f) else Modifier.widthIn(max = TITLE_BESIDE_VALUE), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, Modifier.inked(titleColor), color = titleColor, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 13.sp)
+            if (subtitle != null) Text(subtitle, color = colors.muted, fontSize = 13.sp)
         }
         if (value != null) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { RunningText(value, c.muted) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { RunningText(value, colors.muted) }
         }
         when {
             trailing != null -> trailing()
@@ -137,7 +137,7 @@ fun GroupRow(
             onClick != null -> Icon(
                 StackdIcons.Chevron,
                 null,
-                tint = c.muted,
+                tint = colors.muted,
                 modifier = Modifier.size(18.dp).scale(if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f, 1f),
             )
         }
@@ -196,7 +196,7 @@ fun RunningText(text: String, color: Color, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.(pick: (() -> Unit) -> Unit) -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     // The top stays below the status bar. Material pads the content there by as much of the bar as the sheet has
@@ -205,14 +205,14 @@ fun GroupSheet(title: String, onDismiss: () -> Unit, content: @Composable Column
         onDismissRequest = onDismiss,
         modifier = Modifier.statusBarsPadding(),
         sheetState = state,
-        containerColor = c.groupBg,
+        containerColor = colors.groupBg,
         contentWindowInsets = { WindowInsets(0) },
     ) {
         // A sheet is a window of its own, and a window shows Display P3 only when asked to.
         val view = LocalView.current
         SideEffect { (view.parent as? DialogWindowProvider)?.window?.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT }
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp))
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp))
             content { action ->
                 scope.launch { state.hide() }.invokeOnCompletion {
                     onDismiss()
@@ -233,7 +233,7 @@ fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Bool
 /** The switch itself: track, border and thumb ride one fraction; it moves only after a tap, else it jumps. */
 @Composable
 private fun SwitchMark(checked: Boolean, animate: Boolean) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val fraction = remember { Animatable(if (checked) 1f else 0f) }
     LaunchedEffect(checked) {
         val target = if (checked) 1f else 0f
@@ -247,18 +247,18 @@ private fun SwitchMark(checked: Boolean, animate: Boolean) {
             toggleableState = ToggleableState(checked)
         },
     ) {
-        val r = size.height / 2
+        val radius = size.height / 2
         val edge = 2.dp.toPx()
-        drawRoundRect(lerp(c.chip, c.accent, on), cornerRadius = CornerRadius(r))
+        drawRoundRect(lerp(colors.chip, colors.accent, on), cornerRadius = CornerRadius(radius))
         drawRoundRect(
-            c.line.copy(alpha = 1f - on),
+            colors.line.copy(alpha = 1f - on),
             Offset(edge / 2, edge / 2),
             Size(size.width - edge, size.height - edge),
-            CornerRadius(r - edge / 2),
+            CornerRadius(radius - edge / 2),
             Stroke(edge),
         )
-        val x = r + (size.width - size.height) * (if (rtl) 1f - on else on)
-        drawCircle(lerp(c.line, c.onAccent, on), (8 + 4 * on).dp.toPx(), Offset(x, r))
+        val x = radius + (size.width - size.height) * (if (rtl) 1f - on else on)
+        drawCircle(lerp(colors.line, colors.onAccent, on), (8 + 4 * on).dp.toPx(), Offset(x, radius))
     }
 }
 
@@ -281,7 +281,7 @@ fun GroupField(
     secret: Boolean = false,
     selected: Int = 0,
 ) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val focus = remember { FocusRequester() }
     var field by remember { mutableStateOf(TextFieldValue(value, if (selected > 0) TextRange(0, selected) else TextRange(value.length))) }
     // The text may be set from outside; the cursor then goes to its end.
@@ -299,9 +299,9 @@ fun GroupField(
             Modifier.weight(1f).padding(start = 16.dp, end = if (secret) 0.dp else 16.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
-            Text(label, color = c.muted, fontSize = 13.sp)
+            Text(label, color = colors.muted, fontSize = 13.sp)
             Box {
-                if (value.isEmpty() && placeholder != null) Text(placeholder, color = c.muted, fontSize = 15.sp)
+                if (value.isEmpty() && placeholder != null) Text(placeholder, color = colors.muted, fontSize = 15.sp)
                 BasicTextField(
                     value = field,
                     onValueChange = {
@@ -310,8 +310,8 @@ fun GroupField(
                     },
                     singleLine = singleLine,
                     minLines = if (singleLine) 1 else 3,
-                    textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 15.sp),
-                    cursorBrush = SolidColor(c.accent),
+                    textStyle = TextStyle(color = colors.text, fontFamily = AppFont, fontSize = 15.sp),
+                    cursorBrush = SolidColor(colors.accent),
                     visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = if (secret) KeyboardType.Password else keyboard,
@@ -327,7 +327,7 @@ fun GroupField(
                 IconButton48(
                     if (shown) StackdIcons.EyeSlash else StackdIcons.Eye,
                     stringResource(if (shown) R.string.password_hide else R.string.password_show),
-                    tint = c.muted,
+                    tint = colors.muted,
                 ) { shown = !shown }
             }
         }

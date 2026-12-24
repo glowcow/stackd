@@ -18,11 +18,11 @@ class PkPassParserTest {
 
     private fun zip(vararg files: Pair<String, ByteArray>): ByteArray {
         val bos = ByteArrayOutputStream()
-        ZipOutputStream(bos).use { z ->
+        ZipOutputStream(bos).use { zip ->
             for ((name, bytes) in files) {
-                z.putNextEntry(ZipEntry(name))
-                z.write(bytes)
-                z.closeEntry()
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
             }
         }
         return bos.toByteArray()
@@ -144,6 +144,16 @@ class PkPassParserTest {
     }
 
     @Test
+    fun aBrokenPassOfABundleLeavesTheOthersReadable() {
+        val inner = zip("pass.json" to boardingPass)
+        val read = parser.passes(zip("b.pkpass" to inner, "broken.pkpass" to byteArrayOf(1), "a.pkpass" to inner).inputStream()).toList()
+        assertEquals(3, read.size)
+        read[0]()
+        assertThrows(PkPassException::class.java) { read[1]() }
+        read[2]()
+    }
+
+    @Test
     fun rejectsNonPass() {
         assertThrows(PkPassException::class.java) { parser.parse(zip("x.txt" to byteArrayOf(1)).inputStream()) }
         assertThrows(PkPassException::class.java) { parser.parse("not a zip".byteInputStream()) }
@@ -158,7 +168,7 @@ class PkPassParserTest {
 
     @Test
     fun parsesStringsFile() {
-        val s = PassStrings.parse(
+        val strings = PassStrings.parse(
             """
             /* comment */
             "a" = "1";
@@ -166,7 +176,7 @@ class PkPassParserTest {
             "b" = "say \"hi\"\n";
             """.trimIndent(),
         )
-        assertEquals(mapOf("a" to "1", "b" to "say \"hi\"\n"), s)
+        assertEquals(mapOf("a" to "1", "b" to "say \"hi\"\n"), strings)
     }
 
     @Test

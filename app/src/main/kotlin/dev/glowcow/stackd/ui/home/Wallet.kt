@@ -115,7 +115,7 @@ class WalletState(selected: String?) {
         job?.cancel()
         job = scope.launch {
             if (overscroll != 0f) {
-                animate(overscroll, 0f, velocity, SPRING_BACK) { v, _ -> overscroll = v }
+                animate(overscroll, 0f, velocity, SPRING_BACK) { value, _ -> overscroll = value }
                 return@launch
             }
             // Fling; hitting an end turns the rest of the speed into a bounce.
@@ -129,7 +129,7 @@ class WalletState(selected: String?) {
                     cancelAnimation()
                 }
             }
-            if (hit != 0f) animate(0f, 0f, hit * BOUNCE, SPRING_BACK) { v, _ -> overscroll = v }
+            if (hit != 0f) animate(0f, 0f, hit * BOUNCE, SPRING_BACK) { value, _ -> overscroll = value }
         }
     }
 
@@ -137,7 +137,7 @@ class WalletState(selected: String?) {
         job?.cancel()
         settlingOpen = target > 0f
         job = scope.launch {
-            animate(progress, target, 0f, if (target > 0f) OPEN_SPRING else CLOSE_SPRING) { v, _ -> progress = v }
+            animate(progress, target, 0f, if (target > 0f) OPEN_SPRING else CLOSE_SPRING) { value, _ -> progress = value }
             if (target == 0f) selected = null
         }
     }
@@ -217,16 +217,16 @@ fun Wallet(
         val child = Constraints(minWidth = width - 2 * side, maxWidth = width - 2 * side)
         val cardHeight = ((width - 2 * side) / CARD_ASPECT).roundToInt()
 
-        val n = deck.size
-        val placeables = measurables.take(n).map { it.measure(child) }
+        val count = deck.size
+        val placeables = measurables.take(count).map { it.measure(child) }
         val actionsPlaceable = measurables.last().measure(Constraints(maxWidth = width))
 
         // Cards fan out down the screen: tight under the top edge, wide at the bottom; above it they pile up.
         val pile = 12.dp.toPx()
-        fun fan(u: Float): Float {
-            if (u < 0f) return -pile * (1f - exp(FAN_TOP * u / pile))
-            val t = minOf(u / height, 1f)
-            return height * (FAN_TOP * t + (FAN_BOTTOM - FAN_TOP) * t * t / 2f) + FAN_BOTTOM * maxOf(u - height, 0f)
+        fun fan(distance: Float): Float {
+            if (distance < 0f) return -pile * (1f - exp(FAN_TOP * distance / pile))
+            val share = minOf(distance / height, 1f)
+            return height * (FAN_TOP * share + (FAN_BOTTOM - FAN_TOP) * share * share / 2f) + FAN_BOTTOM * maxOf(distance - height, 0f)
         }
         // The last card above the pinned stack shows in full, then a gap.
         val pinGap = cardHeight + 20.dp.roundToPx()
@@ -237,18 +237,18 @@ fun Wallet(
         // Scroll runs in deck space: find the shift that brings the front card to the bottom of the screen.
         val room = height - cardHeight - 96.dp.roundToPx()
         var maxShift = 0f
-        if (n > 0 && cardY(n - 1, 0f) > room) {
-            var hi = (n - 1) * step.toFloat()
+        if (count > 0 && cardY(count - 1, 0f) > room) {
+            var hi = (count - 1) * step.toFloat()
             repeat(24) {
                 val mid = (maxShift + hi) / 2f
-                if (cardY(n - 1, mid) > room) maxShift = mid else hi = mid
+                if (cardY(count - 1, mid) > room) maxShift = mid else hi = mid
             }
         }
         state.maxScroll = maxShift
         val shift = state.maxScroll - state.scroll.coerceIn(0f, state.maxScroll) - state.stretch
-        val p = state.progress
+        val progress = state.progress
         val selectedIndex = deck.indexOfFirst { it.id == state.selected }
-        val others = if (selectedIndex < 0) n else n - 1
+        val others = if (selectedIndex < 0) count else count - 1
         val pileShown = others.coerceAtMost(4)
         val pileTop = height - pilePeek - (pileShown - 1).coerceAtLeast(0) * pileGap
 
@@ -258,17 +258,17 @@ fun Wallet(
                 val stackY = cardY(i, shift)
                 if (i == selectedIndex) {
                     // Stack order while moving, so the cards in front slide back over it; on top once open.
-                    placeable.place(side, origin + lerp(stackY, top.toFloat(), p).roundToInt(), zIndex = if (p > 0.98f) n + 1f else i.toFloat())
+                    placeable.place(side, origin + lerp(stackY, top.toFloat(), progress).roundToInt(), zIndex = if (progress > 0.98f) count + 1f else i.toFloat())
                 } else {
                     val slot = (j - (others - pileShown)).coerceAtLeast(0)
                     val pileY = (pileTop + slot * pileGap).toFloat()
-                    placeable.place(side, origin + lerp(stackY, pileY, p).roundToInt(), zIndex = i.toFloat())
+                    placeable.place(side, origin + lerp(stackY, pileY, progress).roundToInt(), zIndex = i.toFloat())
                     j++
                 }
             }
             if (selectedIndex >= 0) {
                 val below = origin + top + placeables[selectedIndex].height + 8.dp.roundToPx()
-                actionsPlaceable.placeWithLayer(0, below, zIndex = n + 2f) { alpha = p }
+                actionsPlaceable.placeWithLayer(0, below, zIndex = count + 2f) { alpha = progress }
             }
         }
     }
@@ -305,8 +305,8 @@ private fun WalletCard(
                             val face = (constraints.maxWidth / CARD_ASPECT).roundToInt()
                             val full = measurable.measure(constraints.copy(minHeight = face, maxHeight = Constraints.Infinity))
                             // The bottom edge leads the travel, so the card is back to stack size before it reaches the deck.
-                            val t = progress()
-                            val h = lerp(face.toFloat(), full.height.toFloat(), t * t).roundToInt()
+                            val opened = progress()
+                            val h = lerp(face.toFloat(), full.height.toFloat(), opened * opened).roundToInt()
                             layout(full.width, h) { full.place(0, 0) }
                         }
                         .clickable(interactionSource = null, indication = null, onClick = onClick)

@@ -107,7 +107,7 @@ private fun settingsVm(): SettingsViewModel =
 
 @Composable
 fun SettingsScreen(onTab: (TopTab) -> Unit, onPage: (SettingsPage) -> Unit, vm: SettingsViewModel = settingsVm()) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val settings by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val update by vm.updater.state.collectAsStateWithLifecycle()
@@ -145,18 +145,18 @@ fun SettingsScreen(onTab: (TopTab) -> Unit, onPage: (SettingsPage) -> Unit, vm: 
             Group {
                 GroupRow(
                     stringResource(R.string.settings_version),
-                    subtitle = when (val s = update) {
+                    subtitle = when (val current = update) {
                         AppUpdateState.Idle -> stringResource(if (vm.updater.supported) R.string.app_update_check else R.string.app_update_dev)
                         AppUpdateState.Checking -> stringResource(R.string.app_update_checking)
                         AppUpdateState.UpToDate -> stringResource(R.string.app_update_latest)
                         AppUpdateState.Failed -> stringResource(R.string.app_update_failed)
-                        is AppUpdateState.Available -> stringResource(R.string.app_update_available, s.release.version)
-                        is AppUpdateState.Downloading -> stringResource(R.string.app_update_downloading, (s.progress * 100).toInt())
+                        is AppUpdateState.Available -> stringResource(R.string.app_update_available, current.release.version)
+                        is AppUpdateState.Downloading -> stringResource(R.string.app_update_downloading, (current.progress * 100).toInt())
                     },
                     value = vm.updater.current,
-                    onClick = when (val s = update) {
+                    onClick = when (val current = update) {
                         AppUpdateState.Checking, is AppUpdateState.Downloading -> null
-                        is AppUpdateState.Available -> ({ release = s.release })
+                        is AppUpdateState.Available -> ({ release = current.release })
                         else -> if (vm.updater.supported) vm.updater::checkNow else null
                     },
                 )
@@ -171,17 +171,17 @@ fun SettingsScreen(onTab: (TopTab) -> Unit, onPage: (SettingsPage) -> Unit, vm: 
         }
     }
 
-    release?.let { r ->
-        GroupSheet(stringResource(R.string.app_update_available, r.version), onDismiss = { release = null }) { pick ->
-            if (r.notes.isNotEmpty()) {
+    release?.let { found ->
+        GroupSheet(stringResource(R.string.app_update_available, found.version), onDismiss = { release = null }) { pick ->
+            if (found.notes.isNotEmpty()) {
                 Text(
-                    r.notes,
-                    color = c.muted,
+                    found.notes,
+                    color = colors.muted,
                     fontSize = 14.sp,
                     modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(start = 4.dp, end = 4.dp, bottom = 14.dp),
                 )
             }
-            Group { GroupRow(stringResource(R.string.app_update_install), onClick = { pick { vm.updater.install(r) } }) }
+            Group { GroupRow(stringResource(R.string.app_update_install), onClick = { pick { vm.updater.install(found) } }) }
         }
     }
 }
@@ -304,14 +304,17 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, vm: SettingsViewM
 /** Saving cards, passes and settings to a file the user picks, and taking them back from one. */
 @Composable
 private fun BackupPage(title: String, vm: SettingsViewModel, onBack: () -> Unit) {
-    val c = StackdTheme.colors
+    val colors = StackdTheme.colors
     val context = LocalContext.current
     // Where a backup goes and where it comes from is the user's pick in the system file picker.
     var sheet by rememberSaveable { mutableStateOf<BackupSheet?>(null) }
     var password by remember { mutableStateOf("") }
-    var source by remember { mutableStateOf<Uri?>(null) }
-    var locked by remember { mutableStateOf(false) }
-    var overwrite by remember { mutableStateOf(false) }
+    // The app may be killed while the picker is up; the password is not kept then, only that there was one.
+    var sealed by rememberSaveable { mutableStateOf(false) }
+    var target by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var source by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var locked by rememberSaveable { mutableStateOf(false) }
+    var overwrite by rememberSaveable { mutableStateOf(false) }
     val resources = LocalResources.current
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     fun restored(outcome: RestoreOutcome) {
@@ -325,9 +328,21 @@ private fun BackupPage(title: String, vm: SettingsViewModel, onBack: () -> Unit)
         // A mistyped password is asked for again, for the same file.
         if (outcome == RestoreOutcome.WrongPassword) sheet = BackupSheet.RESTORE
     }
-    val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) vm.saveBackup(uri, password) { toast(resources.getString(if (it) R.string.backup_saved else R.string.backup_save_failed)) }
+    fun save(uri: Uri) {
+        vm.saveBackup(uri, password) { toast(resources.getString(if (it) R.string.backup_saved else R.string.backup_save_failed)) }
         password = ""
+        target = null
+    }
+    val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        when {
+            uri == null -> password = ""
+            // The password is gone: it is asked for again, for the same file, rather than saving without one.
+            sealed && password.isEmpty() -> {
+                target = uri
+                sheet = BackupSheet.SAVE
+            }
+            else -> save(uri)
+        }
     }
     val restoreFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -358,17 +373,26 @@ private fun BackupPage(title: String, vm: SettingsViewModel, onBack: () -> Unit)
     }
 
     when (sheet) {
-        BackupSheet.SAVE -> GroupSheet(stringResource(R.string.settings_backup_save), onDismiss = { sheet = null }) { pick ->
-            Text(stringResource(R.string.backup_password_note), color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
+        BackupSheet.SAVE -> GroupSheet(stringResource(R.string.settings_backup_save), onDismiss = { sheet = null; target = null }) { pick ->
+            Text(stringResource(R.string.backup_password_note), color = colors.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
             PasswordField(password) { password = it }
             Group(Modifier.padding(top = 12.dp)) {
-                GroupRow(stringResource(R.string.backup_save_pick), onClick = { pick { saveTo.launch(backupName()) } })
+                val chosen = target
+                GroupRow(
+                    stringResource(if (chosen == null) R.string.backup_save_pick else R.string.settings_backup_save),
+                    onClick = {
+                        pick {
+                            sealed = password.isNotEmpty()
+                            if (chosen == null) saveTo.launch(backupName()) else save(chosen)
+                        }
+                    },
+                )
             }
         }
         BackupSheet.RESTORE -> GroupSheet(stringResource(R.string.settings_backup_restore), onDismiss = { sheet = null }) { pick ->
             var typed by remember { mutableStateOf("") }
             if (locked) {
-                Text(stringResource(R.string.backup_encrypted), color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
+                Text(stringResource(R.string.backup_encrypted), color = colors.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
                 PasswordField(typed) { typed = it }
             }
             Group(Modifier.padding(top = if (locked) 12.dp else 0.dp)) {

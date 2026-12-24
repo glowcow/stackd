@@ -127,8 +127,8 @@ object StackdTheme {
 }
 
 val AppFont = FontFamily(
-    listOf(400, 500, 600, 700).map { w ->
-        Font(R.font.arimo, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+    listOf(400, 500, 600, 700).map { weight ->
+        Font(R.font.arimo, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
     },
 )
 
@@ -142,23 +142,23 @@ val TitleFont = FontFamily(
 
 private val base = TextStyle(fontFamily = AppFont, fontSize = 15.sp)
 
-private val typography = Typography().let { t ->
+private val typography = Typography().let { material ->
     Typography(
-        displayLarge = t.displayLarge.copy(fontFamily = AppFont),
-        displayMedium = t.displayMedium.copy(fontFamily = AppFont),
-        displaySmall = t.displaySmall.copy(fontFamily = AppFont),
-        headlineLarge = t.headlineLarge.copy(fontFamily = AppFont),
-        headlineMedium = t.headlineMedium.copy(fontFamily = AppFont),
-        headlineSmall = t.headlineSmall.copy(fontFamily = AppFont),
-        titleLarge = t.titleLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-        titleMedium = t.titleMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-        titleSmall = t.titleSmall.copy(fontFamily = AppFont),
+        displayLarge = material.displayLarge.copy(fontFamily = AppFont),
+        displayMedium = material.displayMedium.copy(fontFamily = AppFont),
+        displaySmall = material.displaySmall.copy(fontFamily = AppFont),
+        headlineLarge = material.headlineLarge.copy(fontFamily = AppFont),
+        headlineMedium = material.headlineMedium.copy(fontFamily = AppFont),
+        headlineSmall = material.headlineSmall.copy(fontFamily = AppFont),
+        titleLarge = material.titleLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        titleMedium = material.titleMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        titleSmall = material.titleSmall.copy(fontFamily = AppFont),
         bodyLarge = base,
         bodyMedium = base.copy(fontSize = 14.sp),
         bodySmall = base.copy(fontSize = 12.sp),
-        labelLarge = t.labelLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.SemiBold),
-        labelMedium = t.labelMedium.copy(fontFamily = AppFont),
-        labelSmall = t.labelSmall.copy(fontFamily = AppFont),
+        labelLarge = material.labelLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.SemiBold),
+        labelMedium = material.labelMedium.copy(fontFamily = AppFont),
+        labelSmall = material.labelSmall.copy(fontFamily = AppFont),
     )
 }
 
@@ -180,23 +180,23 @@ fun StackdTheme(mode: ThemeMode = ThemeMode.SYSTEM, palette: Palette = Palette.C
 }
 
 @Composable
-fun StackdColorsProvider(c: StackdColors, content: @Composable () -> Unit) {
-    val scheme = (if (c.isDark) darkColorScheme() else lightColorScheme()).copy(
-        primary = c.accent,
-        onPrimary = c.onAccent,
-        background = c.bg,
-        onBackground = c.text,
-        surface = c.bg,
-        onSurface = c.text,
-        surfaceVariant = c.chip,
-        onSurfaceVariant = c.muted,
-        surfaceContainer = c.bg,
-        surfaceContainerHigh = c.chip,
-        surfaceContainerHighest = c.chip,
-        outline = c.line,
-        outlineVariant = c.line,
+fun StackdColorsProvider(colors: StackdColors, content: @Composable () -> Unit) {
+    val scheme = (if (colors.isDark) darkColorScheme() else lightColorScheme()).copy(
+        primary = colors.accent,
+        onPrimary = colors.onAccent,
+        background = colors.bg,
+        onBackground = colors.text,
+        surface = colors.bg,
+        onSurface = colors.text,
+        surfaceVariant = colors.chip,
+        onSurfaceVariant = colors.muted,
+        surfaceContainer = colors.bg,
+        surfaceContainerHigh = colors.chip,
+        surfaceContainerHighest = colors.chip,
+        outline = colors.line,
+        outlineVariant = colors.line,
     )
-    CompositionLocalProvider(LocalStackdColors provides c) {
+    CompositionLocalProvider(LocalStackdColors provides colors) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }
 }

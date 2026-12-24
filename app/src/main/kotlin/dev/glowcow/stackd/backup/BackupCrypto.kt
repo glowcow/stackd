@@ -23,19 +23,23 @@ class WrongPasswordException : IOException("wrong password")
  * says whether it is the last one, so a file cut short or reordered does not decrypt.
  */
 object BackupCrypto {
-    val MAGIC = byteArrayOf('S'.code.toByte(), 'T'.code.toByte(), 'A'.code.toByte(), 'C'.code.toByte(), 'K'.code.toByte(), 'D'.code.toByte(), 1, '\n'.code.toByte())
+    val MAGIC = byteArrayOf('S'.code.toByte(), 'T'.code.toByte(), 'A'.code.toByte(), 'C'.code.toByte(), 'K'.code.toByte(), 'D'.code.toByte(), 2, '\n'.code.toByte())
+
+    /** Backups of the first versions: the same file, its key made with fewer rounds. */
+    private val FIRST = MAGIC.copyOf().also { it[it.size - 2] = 1 }
 
     private const val SALT = 16
     private const val PREFIX = 4
     private const val CHUNK = 64 * 1024
     private const val TAG = 16
-    private const val ITERATIONS = 200_000
+    private const val ITERATIONS = 600_000
+    private const val FIRST_ITERATIONS = 200_000
     private const val LAST = Int.MIN_VALUE
 
-    fun isEncrypted(head: ByteArray) = head.size >= MAGIC.size && head.copyOf(MAGIC.size).contentEquals(MAGIC)
+    fun isEncrypted(head: ByteArray) = head.size >= MAGIC.size && head.copyOf(MAGIC.size).let { it.contentEquals(MAGIC) || it.contentEquals(FIRST) }
 
-    private fun key(password: CharArray, salt: ByteArray): SecretKeySpec {
-        val spec = PBEKeySpec(password, salt, ITERATIONS, 256)
+    private fun key(password: CharArray, salt: ByteArray, iterations: Int = ITERATIONS): SecretKeySpec {
+        val spec = PBEKeySpec(password, salt, iterations, 256)
         return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
     }
 
@@ -70,18 +74,18 @@ object BackupCrypto {
                 filled = 0
             }
 
-            override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+            override fun write(byte: Int) = write(byteArrayOf(byte.toByte()), 0, 1)
 
-            override fun write(b: ByteArray, off: Int, len: Int) {
+            override fun write(bytes: ByteArray, off: Int, len: Int) {
                 var at = off
                 var left = len
                 while (left > 0) {
                     if (filled == CHUNK) flushChunk(last = false)
-                    val n = minOf(left, CHUNK - filled)
-                    b.copyInto(buffer, filled, at, at + n)
-                    filled += n
-                    at += n
-                    left -= n
+                    val count = minOf(left, CHUNK - filled)
+                    bytes.copyInto(buffer, filled, at, at + count)
+                    filled += count
+                    at += count
+                    left -= count
                 }
             }
 
@@ -98,10 +102,10 @@ object BackupCrypto {
     fun decrypt(input: InputStream, password: CharArray): InputStream {
         val data = DataInputStream(input)
         val magic = ByteArray(MAGIC.size).also(data::readFully)
-        if (!magic.contentEquals(MAGIC)) throw IOException("not an encrypted backup")
+        if (!isEncrypted(magic)) throw IOException("not an encrypted backup")
         val salt = ByteArray(SALT).also(data::readFully)
         val prefix = ByteArray(PREFIX).also(data::readFully)
-        val key = key(password, salt)
+        val key = key(password, salt, if (magic.contentEquals(FIRST)) FIRST_ITERATIONS else ITERATIONS)
         return object : InputStream() {
             private var chunk = ByteArray(0)
             private var at = 0
@@ -113,8 +117,8 @@ object BackupCrypto {
                     if (done) return false
                     val header = try {
                         data.readInt()
-                    } catch (e: EOFException) {
-                        throw IOException("the backup is cut short", e)
+                    } catch (error: EOFException) {
+                        throw IOException("the backup is cut short", error)
                     }
                     val last = header and LAST != 0
                     val size = header and LAST.inv()
@@ -122,9 +126,9 @@ object BackupCrypto {
                     val sealed = ByteArray(size).also(data::readFully)
                     chunk = try {
                         cipher(Cipher.DECRYPT_MODE, key, prefix, index, last).doFinal(sealed)
-                    } catch (e: GeneralSecurityException) {
+                    } catch (error: GeneralSecurityException) {
                         // A wrong key fails on the very first chunk; later it is damage.
-                        if (index == 0L) throw WrongPasswordException() else throw IOException("the backup is damaged", e)
+                        if (index == 0L) throw WrongPasswordException() else throw IOException("the backup is damaged", error)
                     }
                     index++
                     at = 0
@@ -135,13 +139,13 @@ object BackupCrypto {
 
             override fun read(): Int = if (fill()) chunk[at++].toInt() and 0xFF else -1
 
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
+            override fun read(bytes: ByteArray, off: Int, len: Int): Int {
                 if (len == 0) return 0
                 if (!fill()) return -1
-                val n = minOf(len, chunk.size - at)
-                chunk.copyInto(b, off, at, at + n)
-                at += n
-                return n
+                val count = minOf(len, chunk.size - at)
+                chunk.copyInto(bytes, off, at, at + count)
+                at += count
+                return count
             }
 
             override fun close() = data.close()
